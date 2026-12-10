@@ -1,6 +1,6 @@
-# Unreleased
+# v0.4.0
 
-[Commit history since v0.3.1](https://github.com/mdealencar/HybGenSea/compare/v0.3.1...HEAD)
+[Commit history since v0.3.1](https://github.com/mdealencar/HybGenSea/compare/v0.3.1...v0.4.0)
 
 ## Important Changes
 
