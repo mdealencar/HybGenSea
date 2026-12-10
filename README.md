@@ -168,3 +168,11 @@ With `numThreads` above 1, a single solve breeds offspring on that many worker t
 
 `timeLimit` is a budget in seconds of active solve time, which `RoutingSolution.time` also reports. A serial solve measures CPU time on the OS thread that calls `solve_cvrp()` or `solve_cvrp_dist_mtx()`, which runs the solver. The solve releases the GIL, so other Python threads keep running and their CPU time stays outside its budget, and solves running concurrently in one process each get their own budget. A `log_callback` runs synchronously on the solving thread, so its CPU time counts. A threaded solve averages the CPU time and waits of the calling thread and its workers: on an idle machine this is close to wall-clock time, and on a busy one the solve can take longer.
 
+Besides the best solution, a result can carry three collections, each requested by its own flag (all off by default) and `None` when not requested. Every member has `routes`, `cost`, `distance`, `capacity_excess`, `duration_excess`, `n_routes` and `is_feasible`, and is converted to Python only when read.
+
+- `feasible_pool` (`collect_feasible_pool`): the best distinct feasible solutions of the whole run (up to `mu + lambda_`), best first, including those of earlier restarts and those removed by survivor selection. The solver records them only when asked, since that costs duplicate checks and copies during the run; the search itself is the same either way.
+- `feasible_population` (`keep_feasible_population`): the final feasible subpopulation. Survivor selection weighs diversity along with cost, so it is not the same as the pool even without restarts.
+- `infeasible_population` (`keep_infeasible_population`): the final infeasible subpopulation. Its `cost` includes penalties whose weights the solver keeps adapting, so compare its members across runs by `distance` and the excesses. Its members are accepted as `initial_solutions` only with `initial_solutions_allow_infeasible`.
+
+`n_feasible` and `n_infeasible` are reported whatever is kept.
+

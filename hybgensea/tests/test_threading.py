@@ -32,7 +32,8 @@ def solve(seed):
     x, y, demands = get_instance()
     lines = []
     result = solve_cvrp(x, y, demands, CAPACITY, seed=seed, nbIter=300,
-                        verbose=True, log_callback=lines.append)
+                        keep_feasible_population=True, verbose=True,
+                        log_callback=lines.append)
     return result, "".join(lines)
 
 
@@ -116,7 +117,7 @@ def test_threaded_dist_mtx_solve_with_initial_solution():
     x, y, demands = get_instance()
     dist_mtx = np.hypot(x[:, None] - x[None, :], y[:, None] - y[None, :])
     kwargs = {"x_coords": x, "y_coords": y, "seed": 1, "nbIter": 300,
-              "verbose": False, "numThreads": 2}
+              "verbose": False, "numThreads": 2, "keep_feasible_population": True}
     first = solve_cvrp_dist_mtx(dist_mtx, demands, CAPACITY, **kwargs)
     seeded = solve_cvrp_dist_mtx(dist_mtx, demands, CAPACITY,
                                  initial_solutions=[first.routes], **kwargs)

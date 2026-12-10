@@ -47,14 +47,41 @@ public:
     const std::string& get_log() const { return full_log_; }
 };
 
-// One member of the final feasible subpopulation, copied out of the solver.
-// Membership in that subpopulation is exactly eval.isFeasible, so both excesses are
-// zero and eval.penalizedCost equals eval.distance: cost alone carries the whole
-// evaluation and stays comparable across runs, unlike a penalized infeasible cost.
+// One member of a subpopulation or of the feasible pool, copied out of the solver.
+// cost is eval.penalizedCost, the key the population orders by. For a feasible member
+// both excesses are below MY_EPSILON, so it is the route distance; for an infeasible
+// one it depends on the penalty weights in force when the run stopped, and distance
+// with the two excesses is what stays comparable across runs.
 struct PyIndividual {
     std::vector<std::vector<int>> routes;
     double cost;
+    double distance;
+    double capacity_excess;
+    double duration_excess;
     int n_routes;
+    bool is_feasible;
+};
+
+// One extracted collection, ordered as the solver keeps it (best first). Bound as its
+// own class so that indexing wraps a member in place instead of converting the vector.
+struct PyMembers {
+    std::vector<PyIndividual> items;
+
+    const PyIndividual& at(size_t index) const {
+        if (index >= items.size()) {
+            throw nb::index_error();
+        }
+        return items[index];
+    }
+};
+
+// Bits of the outputs mask: which collections a solve returns. The pool must be collected
+// during the run (AlgorithmParameters::collectFeasiblePool); the final subpopulations are
+// always there and are only copied out by extract_solution.
+enum Output : int {
+    CollectFeasiblePool = 1,
+    KeepFeasiblePopulation = 2,
+    KeepInfeasiblePopulation = 4,
 };
 
 struct PySolution {
@@ -62,15 +89,16 @@ struct PySolution {
     double time;
     std::vector<std::vector<int>> routes;
     std::string log;
-    std::vector<PyIndividual> feasible;
     size_t n_feasible;
-    bool extracted_all_feasible;
+    size_t n_infeasible;
+    int outputs;
+    PyMembers pool;
+    PyMembers feasible;
+    PyMembers infeasible;
 
-    const PyIndividual& feasible_member(size_t index) const {
-        if (index >= feasible.size()) {
-            throw nb::index_error();
-        }
-        return feasible[index];
+    // The collection if its bit of the outputs mask is set, otherwise nullptr (None).
+    const PyMembers* returned(int bit, const PyMembers& members) const {
+        return (outputs & bit) ? &members : nullptr;
     }
 };
 
@@ -109,9 +137,32 @@ static void seed_population(Genetic& solver, Params& params,
     }
 }
 
+// Copy individuals into plain structs, inside the scope that owns them, so the
+// pointers never escape (the population invalidates them on addIndividual or
+// destruction).
+static PyMembers copy_individuals(const std::vector<const Individual*>& individuals) {
+    PyMembers members;
+    members.items.reserve(individuals.size());
+    for (const Individual* indiv : individuals) {
+        PyIndividual member{};
+        member.cost = indiv->eval.penalizedCost;
+        member.distance = indiv->eval.distance;
+        member.capacity_excess = indiv->eval.capacityExcess;
+        member.duration_excess = indiv->eval.durationExcess;
+        member.n_routes = indiv->eval.nbRoutes;
+        member.is_feasible = indiv->eval.isFeasible;
+        for (const auto& route : indiv->chromR) {
+            if (!route.empty()) {
+                member.routes.push_back(route);
+            }
+        }
+        members.items.push_back(std::move(member));
+    }
+    return members;
+}
+
 // Extract PySolution from a completed Genetic solver (must be called while owning the data).
-static PySolution extract_solution(Population& population, const Params& params,
-                                  bool extract_all_feasible) {
+static PySolution extract_solution(Population& population, const Params& params, int outputs) {
     PySolution result{};
     const Individual* best = population.getBestFound();
     if (best == nullptr) {
@@ -125,27 +176,19 @@ static PySolution extract_solution(Population& population, const Params& params,
         }
     }
 
-    // getFeasibleSubpop() copies pointers only, so the count is free either way.
-    // The individuals themselves are copied into plain structs here, inside the scope
-    // that owns them, and never escape as pointers. Boxing into Python is deferred to
-    // first access on the Python side, so an unread population costs only this memcpy.
+    // The getters copy pointers only, so the counts are free either way. Boxing into
+    // Python is deferred to first access on the Python side, so an unread collection
+    // costs only the copy of its routes.
     const std::vector<const Individual*> feasible = population.getFeasibleSubpop();
+    const std::vector<const Individual*> infeasible = population.getInfeasibleSubpop();
     result.n_feasible = feasible.size();
-    result.extracted_all_feasible = extract_all_feasible;
-    if (extract_all_feasible) {
-        result.feasible.reserve(feasible.size());
-        for (const Individual* indiv : feasible) {
-            PyIndividual member{};
-            member.cost = indiv->eval.penalizedCost;
-            member.n_routes = indiv->eval.nbRoutes;
-            for (const auto& route : indiv->chromR) {
-                if (!route.empty()) {
-                    member.routes.push_back(route);
-                }
-            }
-            result.feasible.push_back(std::move(member));
-        }
-    }
+    result.n_infeasible = infeasible.size();
+    result.outputs = outputs;
+    // Unlike the final feasible subpopulation, the pool keeps the best distinct feasible
+    // solutions of every restart, including those lost to survivor selection.
+    if (outputs & CollectFeasiblePool) result.pool = copy_individuals(population.getFeasiblePool());
+    if (outputs & KeepFeasiblePopulation) result.feasible = copy_individuals(feasible);
+    if (outputs & KeepInfeasiblePopulation) result.infeasible = copy_individuals(infeasible);
     return result;
 }
 
@@ -154,8 +197,23 @@ NB_MODULE(_core, m) {
     // exposing the vector as a member would box the whole subpopulation each access.
     nb::class_<PyIndividual>(m, "_PyIndividual")
         .def_ro("cost", &PyIndividual::cost)
+        .def_ro("distance", &PyIndividual::distance)
+        .def_ro("capacity_excess", &PyIndividual::capacity_excess)
+        .def_ro("duration_excess", &PyIndividual::duration_excess)
         .def_ro("n_routes", &PyIndividual::n_routes)
+        .def_ro("is_feasible", &PyIndividual::is_feasible)
         .def_prop_ro("routes", [](const PyIndividual& self) { return self.routes; });
+
+    // reference_internal wraps the member in place and keeps the parent alive,
+    // instead of copy-constructing every element the way a vector member would.
+    nb::class_<PyMembers>(m, "_PyMembers")
+        .def("__len__", [](const PyMembers& self) { return self.items.size(); })
+        .def("__getitem__", &PyMembers::at, nb::arg("index"),
+             nb::rv_policy::reference_internal);
+
+    m.attr("COLLECT_FEASIBLE_POOL") = static_cast<int>(CollectFeasiblePool);
+    m.attr("KEEP_FEASIBLE_POPULATION") = static_cast<int>(KeepFeasiblePopulation);
+    m.attr("KEEP_INFEASIBLE_POPULATION") = static_cast<int>(KeepInfeasiblePopulation);
 
     // Read-only: without the GIL, a write racing a read of routes or log would be a
     // data race on the underlying std::vector/std::string.
@@ -165,11 +223,17 @@ NB_MODULE(_core, m) {
         .def_ro("routes", &PySolution::routes)
         .def_ro("log", &PySolution::log)
         .def_ro("n_feasible", &PySolution::n_feasible)
-        .def_ro("extracted_all_feasible", &PySolution::extracted_all_feasible)
-        // reference_internal wraps the member in place and keeps the parent alive,
-        // instead of copy-constructing every element the way a vector member would.
-        .def("feasible_member", &PySolution::feasible_member,
-             nb::arg("index"), nb::rv_policy::reference_internal);
+        .def_ro("n_infeasible", &PySolution::n_infeasible)
+        // None for a collection that the outputs mask left out.
+        .def_prop_ro("feasible_pool", [](const PySolution& self) {
+            return self.returned(CollectFeasiblePool, self.pool);
+        }, nb::rv_policy::reference_internal)
+        .def_prop_ro("feasible_population", [](const PySolution& self) {
+            return self.returned(KeepFeasiblePopulation, self.feasible);
+        }, nb::rv_policy::reference_internal)
+        .def_prop_ro("infeasible_population", [](const PySolution& self) {
+            return self.returned(KeepInfeasiblePopulation, self.infeasible);
+        }, nb::rv_policy::reference_internal);
 
     m.def("default_algorithm_parameters", []() {
         AlgorithmParameters ap = default_algorithm_parameters();
@@ -211,13 +275,16 @@ NB_MODULE(_core, m) {
                             nb::handle log_callback,
                             std::vector<std::vector<std::vector<int>>> initial_solutions,
                             bool initial_solutions_allow_infeasible,
-                            bool extract_all_feasible) {
+                            int outputs) {
         const int n = static_cast<int>(x.shape(0));
         AlgorithmParameters ap = make_ap(nbGranular, mu, lambda_, nbElite, nbClose,
                                          nbIterPenaltyManagement, targetFeasible,
                                          penaltyDecrease, penaltyIncrease, seed, nbIter,
                                          nbIterTraces, timeLimit, useSwapStar,
                                          numThreads);
+        // Recording the pool costs duplicate checks and copies during the run, so the
+        // solver does it only when the pool is returned.
+        ap.collectFeasiblePool = (outputs & CollectFeasiblePool) != 0;
 
         // Compute flat distance matrix from coordinates
         std::vector<double> dist_mtx(n * n, 0.0);
@@ -247,7 +314,7 @@ NB_MODULE(_core, m) {
             seed_population(solver, params, initial_solutions,
                             initial_solutions_allow_infeasible);
             solver.run();
-            result = extract_solution(solver.population, params, extract_all_feasible);
+            result = extract_solution(solver.population, params, outputs);
         }
         result.log = buf.get_log();
         return result;
@@ -264,7 +331,7 @@ NB_MODULE(_core, m) {
     nb::arg("verbose"), nb::arg("log_callback").none() = nb::none(),
     nb::arg("initial_solutions") = std::vector<std::vector<std::vector<int>>>(),
     nb::arg("initial_solutions_allow_infeasible") = false,
-    nb::arg("extract_all_feasible") = true);
+    nb::arg("outputs") = 0);
 
     // solve_cvrp_dist_mtx: with pre-computed distance matrix (zero-copy from numpy)
     m.def("solve_cvrp_dist_mtx", [](nb::ndarray<double, nb::ndim<1>, nb::c_contig> x,
@@ -285,13 +352,16 @@ NB_MODULE(_core, m) {
                                      nb::handle log_callback,
                                      std::vector<std::vector<std::vector<int>>> initial_solutions,
                                      bool initial_solutions_allow_infeasible,
-                                     bool extract_all_feasible) {
+                                     int outputs) {
         const int n = static_cast<int>(x.shape(0));
         AlgorithmParameters ap = make_ap(nbGranular, mu, lambda_, nbElite, nbClose,
                                          nbIterPenaltyManagement, targetFeasible,
                                          penaltyDecrease, penaltyIncrease, seed, nbIter,
                                          nbIterTraces, timeLimit, useSwapStar,
                                          numThreads);
+        // Recording the pool costs duplicate checks and copies during the run, so the
+        // solver does it only when the pool is returned.
+        ap.collectFeasiblePool = (outputs & CollectFeasiblePool) != 0;
 
         CallbackStreamBuf buf(log_callback);
         std::ostream log_stream(&buf);
@@ -309,7 +379,7 @@ NB_MODULE(_core, m) {
             seed_population(solver, params, initial_solutions,
                             initial_solutions_allow_infeasible);
             solver.run();
-            result = extract_solution(solver.population, params, extract_all_feasible);
+            result = extract_solution(solver.population, params, outputs);
         }
         result.log = buf.get_log();
         return result;
@@ -327,5 +397,5 @@ NB_MODULE(_core, m) {
     nb::arg("verbose"), nb::arg("log_callback").none() = nb::none(),
     nb::arg("initial_solutions") = std::vector<std::vector<std::vector<int>>>(),
     nb::arg("initial_solutions_allow_infeasible") = false,
-    nb::arg("extract_all_feasible") = true);
+    nb::arg("outputs") = 0);
 }

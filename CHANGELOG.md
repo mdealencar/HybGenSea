@@ -6,6 +6,11 @@
 
 - `numThreads` (default 1) lets a single solve use several cores: worker threads breed and improve offspring while the calling thread keeps the population. Above one thread, the result varies from run to run even for a given seed. `numThreads = 1` runs the serial algorithm.
 - `timeLimit` and `RoutingSolution.time` measure active solve time in seconds: the CPU time of the OS thread running the solver (the one calling it, including any time spent in `log_callback`) for a serial solve, as before, and for a threaded solve the CPU time and waits of the caller and its workers, averaged over them. Because the total is averaged across solver threads, adding workers does not split the time budget among threads and stays close to wall-clock time on an idle machine.
+- `RoutingSolution.feasible_pool` holds the best distinct feasible solutions of the whole run, best first, including those of earlier restarts and those removed by survivor selection. The solver records it only with `collect_feasible_pool=True`, which leaves the search unchanged.
+- `collect_feasible_pool`, `keep_feasible_population` and `keep_infeasible_population`, all `False` by default, choose separately which collections a result carries; each is `None` unless requested. **The final feasible subpopulation is no longer returned by default**: pass `keep_feasible_population=True` to get `feasible_population`.
+- `RoutingSolution.infeasible_population` exposes the final infeasible subpopulation, and `n_infeasible` its size, which is always reported.
+- Members of all three collections also carry `distance`, `capacity_excess`, `duration_excess` and `is_feasible`. `cost` remains the penalized cost the solver ranks by, which for a feasible member is the distance.
+- `extract_all_feasible` is deprecated: `True` returns the pool and the feasible population, `False` returns neither, and combining it with the new flags raises `TypeError`.
 - Search improvements in HGS-CVRP can alter the search trajectory, so solutions may differ from v0.3.1 at the same seed:
   - Adaptive capacity and duration penalties are now bounded relative to their initial values rather than fixed constants, avoiding premature clipping on small- or large-scale instances.
   - Local search skips redundant 2-opt* evaluations and, on symmetric instances, duplicate empty-route moves.
@@ -14,7 +19,7 @@
 
 ## Packaging & Maintenance
 
-- Updated the pinned HGS-CVRP commit (`e138ac08`), bringing multi-threaded search, active solve time, and the search and performance improvements above.
+- Updated the pinned HGS-CVRP commit (`e138ac08`), bringing multi-threaded search, active solve time, the opt-in feasible solution pool, and the search and performance improvements above.
 
 # v0.3.1
 

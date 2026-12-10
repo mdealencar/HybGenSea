@@ -38,7 +38,7 @@ def test_round_trip_best_solution():
 
 def test_round_trip_feasible_population():
     x, y, demands = get_instance()
-    reference = solve(x, y, demands, nbIter=2000)
+    reference = solve(x, y, demands, nbIter=2000, keep_feasible_population=True)
     cold = solve(x, y, demands, nbIter=1)
 
     seeds = [individual.routes for individual in reference.feasible_population]

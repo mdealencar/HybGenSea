@@ -2,6 +2,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 import numpy as np
 import sys
+import warnings
 
 from . import _core
 
@@ -44,6 +45,26 @@ def _coerce_initial_solutions(initial_solutions):
             for solution in initial_solutions]
 
 
+def _outputs_mask(collect_feasible_pool, keep_feasible_population,
+                  keep_infeasible_population, extract_all_feasible):
+    """Fold the output flags into the bitmask taken by _core.
+
+    extract_all_feasible is the deprecated flag they replace: True returns the
+    feasible pool and the feasible population, False returns neither.
+    """
+    if extract_all_feasible is not None:
+        if collect_feasible_pool or keep_feasible_population or keep_infeasible_population:
+            raise TypeError("extract_all_feasible is deprecated and cannot be combined "
+                            "with collect_feasible_pool or the keep_* flags; use those alone")
+        warnings.warn("extract_all_feasible is deprecated; use collect_feasible_pool, "
+                      "keep_feasible_population and keep_infeasible_population",
+                      DeprecationWarning, stacklevel=3)
+        collect_feasible_pool = keep_feasible_population = bool(extract_all_feasible)
+    return ((_core.COLLECT_FEASIBLE_POOL if collect_feasible_pool else 0)
+            | (_core.KEEP_FEASIBLE_POPULATION if keep_feasible_population else 0)
+            | (_core.KEEP_INFEASIBLE_POPULATION if keep_infeasible_population else 0))
+
+
 def solve_cvrp_dist_mtx(
     dist_mtx,
     demands,
@@ -56,7 +77,10 @@ def solve_cvrp_dist_mtx(
     num_vehicles=-1,
     initial_solutions=None,
     initial_solutions_allow_infeasible=False,
-    extract_all_feasible=True,
+    collect_feasible_pool=False,
+    keep_feasible_population=False,
+    keep_infeasible_population=False,
+    extract_all_feasible=None,
     verbose=True,
     log_callback=None,
     **ap_kwargs,
@@ -81,9 +105,19 @@ def solve_cvrp_dist_mtx(
             number of routes must not exceed the fleet size.
         initial_solutions_allow_infeasible: accept seeds that breach the
             capacity or duration limits (rejected by default)
-        extract_all_feasible: keep the whole final feasible subpopulation, not
-            just the best solution. Members are boxed into Python lazily, so
-            this costs a bounded copy and nothing more until they are read.
+        collect_feasible_pool: record the best distinct feasible solutions of
+            the whole run and return them as RoutingSolution.feasible_pool.
+            Recording them costs duplicate checks and copies during the
+            search, which is otherwise unchanged.
+        keep_feasible_population: return the final feasible subpopulation as
+            RoutingSolution.feasible_population.
+        keep_infeasible_population: return the final infeasible
+            subpopulation as RoutingSolution.infeasible_population.
+            Each returned collection costs a copy of its routes (at most
+            mu + lambda_ solutions); its members are converted to Python
+            objects only when read.
+        extract_all_feasible: deprecated. True returns the feasible pool and
+            the feasible population, False returns neither.
         verbose: print solver log
         log_callback: callable receiving each log line
         **ap_kwargs: algorithm parameters (seed, timeLimit, nbGranular, etc.).
@@ -98,8 +132,8 @@ def solve_cvrp_dist_mtx(
 
     Returns:
         RoutingSolution with .cost, .time, .routes, .n_routes, .log,
-        .n_feasible and .feasible_population (None if extract_all_feasible
-        is False).
+        .n_feasible, .n_infeasible, .feasible_pool, .feasible_population and
+        .infeasible_population (each None unless its flag is set).
     """
     dist_mtx = np.ascontiguousarray(dist_mtx, dtype=np.float64)
     demands = np.ascontiguousarray(demands, dtype=np.float64)
@@ -131,7 +165,9 @@ def solve_cvrp_dist_mtx(
         *_ap_c_args(**ap_kwargs),
         bool(verbose), log_callback,
         _coerce_initial_solutions(initial_solutions),
-        bool(initial_solutions_allow_infeasible), bool(extract_all_feasible),
+        bool(initial_solutions_allow_infeasible),
+        _outputs_mask(collect_feasible_pool, keep_feasible_population,
+                      keep_infeasible_population, extract_all_feasible),
     )
     return RoutingSolution(sol)
 
@@ -147,7 +183,10 @@ def solve_cvrp(
     num_vehicles=-1,
     initial_solutions=None,
     initial_solutions_allow_infeasible=False,
-    extract_all_feasible=True,
+    collect_feasible_pool=False,
+    keep_feasible_population=False,
+    keep_infeasible_population=False,
+    extract_all_feasible=None,
     rounding=True,
     verbose=True,
     log_callback=None,
@@ -172,9 +211,19 @@ def solve_cvrp(
             number of routes must not exceed the fleet size.
         initial_solutions_allow_infeasible: accept seeds that breach the
             capacity or duration limits (rejected by default)
-        extract_all_feasible: keep the whole final feasible subpopulation, not
-            just the best solution. Members are boxed into Python lazily, so
-            this costs a bounded copy and nothing more until they are read.
+        collect_feasible_pool: record the best distinct feasible solutions of
+            the whole run and return them as RoutingSolution.feasible_pool.
+            Recording them costs duplicate checks and copies during the
+            search, which is otherwise unchanged.
+        keep_feasible_population: return the final feasible subpopulation as
+            RoutingSolution.feasible_population.
+        keep_infeasible_population: return the final infeasible
+            subpopulation as RoutingSolution.infeasible_population.
+            Each returned collection costs a copy of its routes (at most
+            mu + lambda_ solutions); its members are converted to Python
+            objects only when read.
+        extract_all_feasible: deprecated. True returns the feasible pool and
+            the feasible population, False returns neither.
         rounding: round Euclidean distances to integers
         verbose: print solver log
         log_callback: callable receiving each log line
@@ -190,8 +239,8 @@ def solve_cvrp(
 
     Returns:
         RoutingSolution with .cost, .time, .routes, .n_routes, .log,
-        .n_feasible and .feasible_population (None if extract_all_feasible
-        is False).
+        .n_feasible, .n_infeasible, .feasible_pool, .feasible_population and
+        .infeasible_population (each None unless its flag is set).
     """
     x_coords = np.ascontiguousarray(x_coords, dtype=np.float64)
     y_coords = np.ascontiguousarray(y_coords, dtype=np.float64)
@@ -217,7 +266,9 @@ def solve_cvrp(
         *_ap_c_args(**ap_kwargs),
         bool(verbose), log_callback,
         _coerce_initial_solutions(initial_solutions),
-        bool(initial_solutions_allow_infeasible), bool(extract_all_feasible),
+        bool(initial_solutions_allow_infeasible),
+        _outputs_mask(collect_feasible_pool, keep_feasible_population,
+                      keep_infeasible_population, extract_all_feasible),
     )
     return RoutingSolution(sol)
 
@@ -229,7 +280,10 @@ def solve_tsp(
     *,
     initial_solutions=None,
     initial_solutions_allow_infeasible=False,
-    extract_all_feasible=True,
+    collect_feasible_pool=False,
+    keep_feasible_population=False,
+    keep_infeasible_population=False,
+    extract_all_feasible=None,
     rounding=True,
     verbose=True,
     log_callback=None,
@@ -250,6 +304,9 @@ def solve_tsp(
             num_vehicles=1,
             initial_solutions=initial_solutions,
             initial_solutions_allow_infeasible=initial_solutions_allow_infeasible,
+            collect_feasible_pool=collect_feasible_pool,
+            keep_feasible_population=keep_feasible_population,
+            keep_infeasible_population=keep_infeasible_population,
             extract_all_feasible=extract_all_feasible,
             verbose=verbose, log_callback=log_callback,
             **ap_kwargs,
@@ -265,6 +322,9 @@ def solve_tsp(
             rounding=rounding, num_vehicles=1,
             initial_solutions=initial_solutions,
             initial_solutions_allow_infeasible=initial_solutions_allow_infeasible,
+            collect_feasible_pool=collect_feasible_pool,
+            keep_feasible_population=keep_feasible_population,
+            keep_infeasible_population=keep_infeasible_population,
             extract_all_feasible=extract_all_feasible,
             verbose=verbose, log_callback=log_callback,
             **ap_kwargs,
@@ -272,47 +332,62 @@ def solve_tsp(
 
 
 class Individual:
-    """A member of the final feasible subpopulation.
+    """A member of the feasible pool or of a final subpopulation.
 
     An immutable copy, detached from the solver's population: unlike upstream's
-    Individual it cannot be mutated or re-evaluated. Because every member of that
-    subpopulation is feasible, cost is the plain route distance, with no penalty
-    term, and so is comparable across runs.
+    Individual it cannot be mutated or re-evaluated.
+
+    cost is the penalized cost that the solver ranks solutions by. For a
+    feasible member it is the plain route distance, with no penalty term, and so
+    is comparable across runs. For an infeasible member it adds the excesses
+    weighted by the penalties in force when the run stopped, which the solver
+    keeps adapting: it ranks the infeasible subpopulation, but distance,
+    capacity_excess and duration_excess are what compare across runs.
 
     Routes are converted to Python on first access and cached, so reading only
-    cost or n_routes never pays for them.
+    the scalar attributes never pays for them.
     """
 
-    __slots__ = ("_member", "_routes", "cost", "n_routes")
+    __slots__ = ("_member", "_routes", "capacity_excess", "cost", "distance",
+                 "duration_excess", "is_feasible", "n_routes")
 
     def __init__(self, member):
         self.cost = member.cost
+        self.distance = member.distance
+        self.capacity_excess = member.capacity_excess
+        self.duration_excess = member.duration_excess
+        self.is_feasible = member.is_feasible
         self.n_routes = member.n_routes
         self._member = member
         self._routes = None
 
     @property
     def routes(self):
-        """Routes as lists of 1-based client indices, valid as an initial_solutions entry."""
+        """Routes as lists of 1-based client indices, valid as an initial_solutions entry.
+
+        An infeasible member is accepted as one only with
+        initial_solutions_allow_infeasible.
+        """
         if self._routes is None:
             self._routes = self._member.routes
         return self._routes
 
     def __repr__(self):
-        return f"Individual(cost={self.cost}, n_routes={self.n_routes})"
+        return (f"Individual(cost={self.cost}, n_routes={self.n_routes}, "
+                f"is_feasible={self.is_feasible})")
 
 
 class _SubPopulation(Sequence):
-    """Lazy view of a subpopulation, ordered best first.
+    """Lazy view of a subpopulation or of the pool, ordered best first.
 
     Indexing materialises one Individual, so [:k] costs k and len() costs nothing.
     """
 
     __slots__ = ("_cache", "_get", "_n")
 
-    def __init__(self, n, get):
-        self._n = n
-        self._get = get
+    def __init__(self, members):
+        self._n = len(members)
+        self._get = members.__getitem__
         self._cache = {}
 
     def __len__(self):
@@ -343,10 +418,21 @@ class RoutingSolution:
         self.n_routes = len(self.routes)
         self.log = sol.log
         self.n_feasible = sol.n_feasible
-        self.feasible_population = (
-            _SubPopulation(sol.n_feasible, sol.feasible_member)
-            if sol.extracted_all_feasible else None
-        )
+        self.n_infeasible = sol.n_infeasible
+        # The best distinct feasible solutions of the whole run (up to mu + lambda),
+        # including those of earlier restarts and those lost to survivor selection,
+        # which feasible_population no longer holds. Two solutions are distinct
+        # unless their costs are within 1e-5 and their routes give the same
+        # client adjacencies (broken-pairs distance 0).
+        self.feasible_pool = _sub_population(sol.feasible_pool)
+        # The final subpopulations, selected by cost and diversity together and
+        # holding only the last restart's solutions, each ordered by cost.
+        self.feasible_population = _sub_population(sol.feasible_population)
+        self.infeasible_population = _sub_population(sol.infeasible_population)
+
+
+def _sub_population(members):
+    return None if members is None else _SubPopulation(members)
 
 
 # --- Legacy API (kept for backward compatibility with tests/other users) ---
@@ -407,7 +493,10 @@ class Solver:
             initial_solutions=data.get("initial_solutions"),
             initial_solutions_allow_infeasible=data.get(
                 "initial_solutions_allow_infeasible", False),
-            extract_all_feasible=data.get("extract_all_feasible", True),
+            collect_feasible_pool=data.get("collect_feasible_pool", False),
+            keep_feasible_population=data.get("keep_feasible_population", False),
+            keep_infeasible_population=data.get("keep_infeasible_population", False),
+            extract_all_feasible=data.get("extract_all_feasible"),
             verbose=self.verbose,
             log_callback=self.log_callback,
             **self._ap_kwargs(),
