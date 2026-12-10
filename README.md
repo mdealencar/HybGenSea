@@ -161,5 +161,10 @@ class AlgorithmParameters:
     nbIterTraces: int = 500
     timeLimit: float = 0.0
     useSwapStar: bool = True
+    numThreads: int = 1
 ```
+
+With `numThreads` above 1, a single solve breeds offspring on that many worker threads, and the result varies from run to run, even for a given seed.
+
+`timeLimit` is a budget in seconds of active solve time, which `RoutingSolution.time` also reports. A serial solve measures CPU time on the OS thread that calls `solve_cvrp()` or `solve_cvrp_dist_mtx()`, which runs the solver. The solve releases the GIL, so other Python threads keep running and their CPU time stays outside its budget, and solves running concurrently in one process each get their own budget. A `log_callback` runs synchronously on the solving thread, so its CPU time counts. A threaded solve averages the CPU time and waits of the calling thread and its workers: on an idle machine this is close to wall-clock time, and on a busy one the solve can take longer.
 

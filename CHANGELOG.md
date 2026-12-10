@@ -1,3 +1,21 @@
+# Unreleased
+
+[Commit history since v0.3.1](https://github.com/mdealencar/HybGenSea/compare/v0.3.1...HEAD)
+
+## Important Changes
+
+- `numThreads` (default 1) lets a single solve use several cores: worker threads breed and improve offspring while the calling thread keeps the population. Above one thread, the result varies from run to run even for a given seed. `numThreads = 1` runs the serial algorithm.
+- `timeLimit` and `RoutingSolution.time` measure active solve time in seconds: the CPU time of the OS thread running the solver (the one calling it, including any time spent in `log_callback`) for a serial solve, as before, and for a threaded solve the CPU time and waits of the caller and its workers, averaged over them. Because the total is averaged across solver threads, adding workers does not split the time budget among threads and stays close to wall-clock time on an idle machine.
+- Search improvements in HGS-CVRP can alter the search trajectory, so solutions may differ from v0.3.1 at the same seed:
+  - Adaptive capacity and duration penalties are now bounded relative to their initial values rather than fixed constants, avoiding premature clipping on small- or large-scale instances.
+  - Local search skips redundant 2-opt* evaluations and, on symmetric instances, duplicate empty-route moves.
+  - Infeasible offspring repair starts on violating routes and their neighboring routes, falling back to a full search only if the result is still infeasible.
+- Faster solves across the board from trajectory-preserving speedups in HGS-CVRP: leaner population proximity tracking and fitness updates, lower-overhead crossover, and reduced redundant work in local search and SWAP*.
+
+## Packaging & Maintenance
+
+- Updated the pinned HGS-CVRP commit (`e138ac08`), bringing multi-threaded search, active solve time, and the search and performance improvements above.
+
 # v0.3.1
 
 [Commit history since v0.3.0](https://github.com/mdealencar/HybGenSea/compare/v0.3.0...v0.3.1)

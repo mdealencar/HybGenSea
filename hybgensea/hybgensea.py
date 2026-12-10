@@ -28,6 +28,7 @@ def _ap_c_args(**overrides):
         int(resolved['nbIterTraces']),
         float(resolved['timeLimit']),
         bool(resolved['useSwapStar']),
+        int(resolved['numThreads']),
     )
 
 
@@ -85,7 +86,15 @@ def solve_cvrp_dist_mtx(
             this costs a bounded copy and nothing more until they are read.
         verbose: print solver log
         log_callback: callable receiving each log line
-        **ap_kwargs: algorithm parameters (seed, timeLimit, nbGranular, etc.)
+        **ap_kwargs: algorithm parameters (seed, timeLimit, nbGranular, etc.).
+            With numThreads above 1, offspring are bred on that many worker
+            threads, and the result varies from run to run even for a given
+            seed. timeLimit is in seconds of active solve time. A serial solve
+            measures the CPU time of the OS thread calling this function, which
+            runs the solver, including the time spent in log_callback. A
+            threaded solve averages the CPU time and the waits of the caller
+            and its workers (close to wall-clock time on an idle machine).
+            RoutingSolution.time reports the same measure.
 
     Returns:
         RoutingSolution with .cost, .time, .routes, .n_routes, .log,
@@ -169,7 +178,15 @@ def solve_cvrp(
         rounding: round Euclidean distances to integers
         verbose: print solver log
         log_callback: callable receiving each log line
-        **ap_kwargs: algorithm parameters (seed, timeLimit, nbGranular, etc.)
+        **ap_kwargs: algorithm parameters (seed, timeLimit, nbGranular, etc.).
+            With numThreads above 1, offspring are bred on that many worker
+            threads, and the result varies from run to run even for a given
+            seed. timeLimit is in seconds of active solve time. A serial solve
+            measures the CPU time of the OS thread calling this function, which
+            runs the solver, including the time spent in log_callback. A
+            threaded solve averages the CPU time and the waits of the caller
+            and its workers (close to wall-clock time on an idle machine).
+            RoutingSolution.time reports the same measure.
 
     Returns:
         RoutingSolution with .cost, .time, .routes, .n_routes, .log,
@@ -352,6 +369,7 @@ class AlgorithmParameters:
     nbIterTraces: int = _d['nbIterTraces']
     timeLimit: float = _d['timeLimit']
     useSwapStar: bool = _d['useSwapStar']
+    numThreads: int = _d['numThreads']
 
 del _d
 
@@ -371,7 +389,7 @@ class Solver:
             targetFeasible=ap.targetFeasible, penaltyDecrease=ap.penaltyDecrease,
             penaltyIncrease=ap.penaltyIncrease, seed=ap.seed, nbIter=ap.nbIter,
             nbIterTraces=ap.nbIterTraces, timeLimit=ap.timeLimit,
-            useSwapStar=ap.useSwapStar,
+            useSwapStar=ap.useSwapStar, numThreads=ap.numThreads,
         )
 
     def solve_cvrp(self, data, rounding=True):
