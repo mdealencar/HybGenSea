@@ -34,22 +34,22 @@ def assert_valid_pool(result, demands):
         seen.add(key)
 
 
-@pytest.mark.parametrize("num_threads", [1, 2])
-def test_pool_is_sorted_distinct_and_feasible(num_threads):
+@pytest.mark.parametrize("n_threads", [1, 2])
+def test_pool_is_sorted_distinct_and_feasible(n_threads):
     x, y, demands = get_instance()
     result = solve_cvrp(x, y, demands, CAPACITY, seed=1, nbIter=1000,
-                        numThreads=num_threads, collect_feasible_pool=True,
+                        nbThreads=n_threads, collect_feasible_pool=True,
                         verbose=False)
     assert_valid_pool(result, demands)
 
 
-@pytest.mark.parametrize("num_threads", [1, 2])
-def test_pool_spans_restarts(num_threads):
+@pytest.mark.parametrize("n_threads", [1, 2])
+def test_pool_spans_restarts(n_threads):
     # A short nbIter under a time limit restarts the population several times;
     # the final subpopulation then holds only the last restart's solutions.
     x, y, demands = get_instance()
     result = solve_cvrp(x, y, demands, CAPACITY, seed=1, nbIter=50, timeLimit=1.0,
-                        numThreads=num_threads, collect_feasible_pool=True,
+                        nbThreads=n_threads, collect_feasible_pool=True,
                         keep_feasible_population=True,
                         verbose=True, log_callback=lambda _: None)
     assert "RESET: CREATING A NEW POPULATION" in result.log

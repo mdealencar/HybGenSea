@@ -13,6 +13,8 @@ DEFAULT_ALGO_PARAMS = _core.default_algorithm_parameters()
 
 
 def _ap_c_args(**overrides):
+    if any(name in overrides for name in ('numThreads', 'num_threads', 'n_threads')):
+        raise TypeError("Use nbThreads to set the number of worker threads.")
     resolved = {**DEFAULT_ALGO_PARAMS, **overrides}
     return (
         int(resolved['nbGranular']),
@@ -29,7 +31,7 @@ def _ap_c_args(**overrides):
         int(resolved['nbIterTraces']),
         float(resolved['timeLimit']),
         bool(resolved['useSwapStar']),
-        int(resolved['numThreads']),
+        int(resolved['nbThreads']),
     )
 
 
@@ -121,7 +123,7 @@ def solve_cvrp_dist_mtx(
         verbose: print solver log
         log_callback: callable receiving each log line
         **ap_kwargs: algorithm parameters (seed, timeLimit, nbGranular, etc.).
-            With numThreads above 1, offspring are bred on that many worker
+            With nbThreads above 1, offspring are bred on that many worker
             threads, and the result varies from run to run even for a given
             seed. timeLimit is in seconds of active solve time. A serial solve
             measures the CPU time of the OS thread calling this function, which
@@ -228,7 +230,7 @@ def solve_cvrp(
         verbose: print solver log
         log_callback: callable receiving each log line
         **ap_kwargs: algorithm parameters (seed, timeLimit, nbGranular, etc.).
-            With numThreads above 1, offspring are bred on that many worker
+            With nbThreads above 1, offspring are bred on that many worker
             threads, and the result varies from run to run even for a given
             seed. timeLimit is in seconds of active solve time. A serial solve
             measures the CPU time of the OS thread calling this function, which
@@ -455,7 +457,7 @@ class AlgorithmParameters:
     nbIterTraces: int = _d['nbIterTraces']
     timeLimit: float = _d['timeLimit']
     useSwapStar: bool = _d['useSwapStar']
-    numThreads: int = _d['numThreads']
+    nbThreads: int = _d['nbThreads']
 
 del _d
 
@@ -475,7 +477,7 @@ class Solver:
             targetFeasible=ap.targetFeasible, penaltyDecrease=ap.penaltyDecrease,
             penaltyIncrease=ap.penaltyIncrease, seed=ap.seed, nbIter=ap.nbIter,
             nbIterTraces=ap.nbIterTraces, timeLimit=ap.timeLimit,
-            useSwapStar=ap.useSwapStar, numThreads=ap.numThreads,
+            useSwapStar=ap.useSwapStar, nbThreads=ap.nbThreads,
         )
 
     def solve_cvrp(self, data, rounding=True):

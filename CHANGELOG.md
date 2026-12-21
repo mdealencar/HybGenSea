@@ -1,3 +1,8 @@
+# Unreleased
+
+- The Python worker-thread parameter is now `nbThreads`. Update calls that pass `numThreads`.
+- Updated HGS-CVRP to `94c119d`, which fixes pruning for orientation-aware SWAP* and renames the C++ thread parameter to `nbThreads`.
+
 # v0.4.0
 
 [Commit history since v0.3.1](https://github.com/mdealencar/HybGenSea/compare/v0.3.1...v0.4.0)

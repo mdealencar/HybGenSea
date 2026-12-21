@@ -12,7 +12,13 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 import pytest
 
-from hybgensea import solve_cvrp, solve_cvrp_dist_mtx
+from hybgensea import (
+    DEFAULT_ALGO_PARAMS,
+    AlgorithmParameters,
+    Solver,
+    solve_cvrp,
+    solve_cvrp_dist_mtx,
+)
 
 N = 40
 CAPACITY = 60.0
@@ -76,10 +82,10 @@ def test_concurrent_population_reads():
         assert other_routes == routes
 
 
-def solve_threaded(seed, num_threads):
+def solve_threaded(seed, n_threads):
     x, y, demands = get_instance()
     return solve_cvrp(x, y, demands, CAPACITY, seed=seed, nbIter=300,
-                      numThreads=num_threads, verbose=False)
+                      nbThreads=n_threads, verbose=False)
 
 
 def assert_valid(result, demands):
@@ -88,13 +94,13 @@ def assert_valid(result, demands):
     assert all(demands[route].sum() <= CAPACITY for route in result.routes)
 
 
-@pytest.mark.parametrize("num_threads", [2, 4])
-def test_threaded_solve_is_feasible_and_close_to_serial(num_threads):
+@pytest.mark.parametrize("n_threads", [2, 4])
+def test_threaded_solve_is_feasible_and_close_to_serial(n_threads):
     # The threads commit their offspring as they finish, so a threaded result
     # varies from run to run, unlike a serial one.
     _, _, demands = get_instance()
     serial = solve_threaded(1, 1)
-    threaded = solve_threaded(1, num_threads)
+    threaded = solve_threaded(1, n_threads)
     assert_valid(threaded, demands)
     assert threaded.cost == pytest.approx(serial.cost, rel=0.02)
 
@@ -110,14 +116,30 @@ def test_concurrent_threaded_solves():
 def test_thread_count_must_be_positive():
     x, y, demands = get_instance()
     with pytest.raises(ValueError):
-        solve_cvrp(x, y, demands, CAPACITY, nbIter=10, verbose=False, numThreads=0)
+        solve_cvrp(x, y, demands, CAPACITY, nbIter=10, verbose=False, nbThreads=0)
+
+
+@pytest.mark.parametrize("old_name", ["numThreads", "num_threads", "n_threads"])
+def test_old_thread_count_keyword_is_rejected(old_name):
+    x, y, demands = get_instance()
+    with pytest.raises(TypeError, match="nbThreads"):
+        solve_cvrp(x, y, demands, CAPACITY, nbIter=10, verbose=False, **{old_name: 2})
+
+
+def test_solver_forwards_thread_count():
+    assert AlgorithmParameters().nbThreads == DEFAULT_ALGO_PARAMS["nbThreads"] == 1
+    x, y, demands = get_instance()
+    solver = Solver(AlgorithmParameters(nbThreads=0, nbIter=10), verbose=False)
+    with pytest.raises(ValueError):
+        solver.solve_cvrp({"x_coordinates": x, "y_coordinates": y, "demands": demands,
+                           "vehicle_capacity": CAPACITY})
 
 
 def test_threaded_dist_mtx_solve_with_initial_solution():
     x, y, demands = get_instance()
     dist_mtx = np.hypot(x[:, None] - x[None, :], y[:, None] - y[None, :])
     kwargs = {"x_coords": x, "y_coords": y, "seed": 1, "nbIter": 300,
-              "verbose": False, "numThreads": 2, "keep_feasible_population": True}
+              "verbose": False, "nbThreads": 2, "keep_feasible_population": True}
     first = solve_cvrp_dist_mtx(dist_mtx, demands, CAPACITY, **kwargs)
     seeded = solve_cvrp_dist_mtx(dist_mtx, demands, CAPACITY,
                                  initial_solutions=[first.routes], **kwargs)
@@ -132,7 +154,7 @@ def test_threaded_time_limit_is_active_solve_time():
     x, y, demands = get_instance()
     start = time.monotonic()
     result = solve_cvrp(x, y, demands, CAPACITY, seed=1, nbIter=10**9,
-                        timeLimit=0.5, numThreads=2, verbose=False)
+                        timeLimit=0.5, nbThreads=2, verbose=False)
     elapsed = time.monotonic() - start
     # Active solve time averages the CPU time and the waits of the caller and
     # the workers, so it reaches the limit and reports it, with little overshoot

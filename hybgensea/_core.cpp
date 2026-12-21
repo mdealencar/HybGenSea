@@ -106,7 +106,7 @@ static AlgorithmParameters make_ap(
     int nbGranular, int mu, int lambda_, int nbElite, int nbClose,
     int nbIterPenaltyManagement, double targetFeasible, double penaltyDecrease,
     double penaltyIncrease, int seed, int nbIter, int nbIterTraces,
-    double timeLimit, bool useSwapStar, int numThreads) {
+    double timeLimit, bool useSwapStar, int nbThreads) {
     AlgorithmParameters ap{};
     ap.nbGranular = nbGranular;
     ap.mu = mu;
@@ -122,7 +122,7 @@ static AlgorithmParameters make_ap(
     ap.nbIterTraces = nbIterTraces;
     ap.timeLimit = timeLimit;
     ap.useSwapStar = useSwapStar;
-    ap.numThreads = numThreads;
+    ap.nbThreads = nbThreads;
     return ap;
 }
 
@@ -252,7 +252,7 @@ NB_MODULE(_core, m) {
         d["nbIterTraces"] = ap.nbIterTraces;
         d["timeLimit"] = ap.timeLimit;
         d["useSwapStar"] = (bool)ap.useSwapStar;
-        d["numThreads"] = ap.numThreads;
+        d["nbThreads"] = ap.nbThreads;
         return d;
     });
 
@@ -270,7 +270,7 @@ NB_MODULE(_core, m) {
                             int nbIterPenaltyManagement, double targetFeasible,
                             double penaltyDecrease, double penaltyIncrease, int seed,
                             int nbIter, int nbIterTraces, double timeLimit,
-                            bool useSwapStar, int numThreads,
+                            bool useSwapStar, int nbThreads,
                             bool verbose,
                             nb::handle log_callback,
                             std::vector<std::vector<std::vector<int>>> initial_solutions,
@@ -281,7 +281,7 @@ NB_MODULE(_core, m) {
                                          nbIterPenaltyManagement, targetFeasible,
                                          penaltyDecrease, penaltyIncrease, seed, nbIter,
                                          nbIterTraces, timeLimit, useSwapStar,
-                                         numThreads);
+                                         nbThreads);
         // Recording the pool costs duplicate checks and copies during the run, so the
         // solver does it only when the pool is returned.
         ap.collectFeasiblePool = (outputs & CollectFeasiblePool) != 0;
@@ -327,7 +327,7 @@ NB_MODULE(_core, m) {
     nb::arg("nbIterPenaltyManagement"), nb::arg("targetFeasible"),
     nb::arg("penaltyDecrease"), nb::arg("penaltyIncrease"), nb::arg("seed"),
     nb::arg("nbIter"), nb::arg("nbIterTraces"), nb::arg("timeLimit"),
-    nb::arg("useSwapStar"), nb::arg("numThreads"),
+    nb::arg("useSwapStar"), nb::arg("nbThreads"),
     nb::arg("verbose"), nb::arg("log_callback").none() = nb::none(),
     nb::arg("initial_solutions") = std::vector<std::vector<std::vector<int>>>(),
     nb::arg("initial_solutions_allow_infeasible") = false,
@@ -347,7 +347,7 @@ NB_MODULE(_core, m) {
                                      int nbIterPenaltyManagement, double targetFeasible,
                                      double penaltyDecrease, double penaltyIncrease, int seed,
                                      int nbIter, int nbIterTraces, double timeLimit,
-                                     bool useSwapStar, int numThreads,
+                                     bool useSwapStar, int nbThreads,
                                      bool verbose,
                                      nb::handle log_callback,
                                      std::vector<std::vector<std::vector<int>>> initial_solutions,
@@ -358,7 +358,7 @@ NB_MODULE(_core, m) {
                                          nbIterPenaltyManagement, targetFeasible,
                                          penaltyDecrease, penaltyIncrease, seed, nbIter,
                                          nbIterTraces, timeLimit, useSwapStar,
-                                         numThreads);
+                                         nbThreads);
         // Recording the pool costs duplicate checks and copies during the run, so the
         // solver does it only when the pool is returned.
         ap.collectFeasiblePool = (outputs & CollectFeasiblePool) != 0;
@@ -393,7 +393,7 @@ NB_MODULE(_core, m) {
     nb::arg("nbIterPenaltyManagement"), nb::arg("targetFeasible"),
     nb::arg("penaltyDecrease"), nb::arg("penaltyIncrease"), nb::arg("seed"),
     nb::arg("nbIter"), nb::arg("nbIterTraces"), nb::arg("timeLimit"),
-    nb::arg("useSwapStar"), nb::arg("numThreads"),
+    nb::arg("useSwapStar"), nb::arg("nbThreads"),
     nb::arg("verbose"), nb::arg("log_callback").none() = nb::none(),
     nb::arg("initial_solutions") = std::vector<std::vector<std::vector<int>>>(),
     nb::arg("initial_solutions_allow_infeasible") = false,

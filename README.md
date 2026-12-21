@@ -4,7 +4,7 @@
 
 HybGenSea wraps a dedicated fork of HGS-CVRP using [nanobind](https://github.com/wjakob/nanobind) and provides pre-built wheels for Linux, macOS, and Windows (Python 3.10+, including free-threaded CPython).
 
-- **Multi-threaded search:** scale a single solve across multiple worker threads (`numThreads`) with per-solve active solve time budgets (`timeLimit`).
+- **Multi-threaded search:** scale a single solve across multiple worker threads (`nbThreads`) with per-solve active solve time budgets (`timeLimit`).
 - **Warm-starting & solution inspection:** seed the search with `initial_solutions`, and optionally retrieve the cross-restart `feasible_pool` or final subpopulations (`feasible_population`, `infeasible_population`).
 - **Asymmetric & open CVRP:** pass arbitrary distance matrices via `solve_cvrp_dist_mtx()` with route-reversal moves and orientation-aware SWAP\* pricing.
 - **Concurrency-friendly:** releases the GIL during C++ execution, supports concurrent solves across Python threads, and ships wheels for free-threaded CPython (3.14t, 3.15t).
@@ -187,17 +187,17 @@ class AlgorithmParameters:
     nbIterTraces: int = 500
     timeLimit: float = 0.0
     useSwapStar: bool = True
-    numThreads: int = 1
+    nbThreads: int = 1
 ```
 
 ### Multi-threading & active solve time
 
-With `numThreads` above 1, a single solve breeds and improves offspring on that many worker threads while the calling thread manages the population. Above one thread, the result varies from run to run even for a fixed seed.
+With `nbThreads` above 1, a single solve breeds and improves offspring on that many worker threads while the calling thread manages the population. Above one thread, the result varies from run to run even for a fixed seed.
 
 `timeLimit` is a budget in seconds of active solve time, which `RoutingSolution.time` also reports:
 
-- **Serial (`numThreads = 1`):** measures CPU time on the OS thread calling `solve_cvrp()` or `solve_cvrp_dist_mtx()`, which runs the solver. Because the solve releases the GIL, other Python threads keep running without consuming its budget, and concurrent solves in one process each get their own budget. A `log_callback` runs synchronously on the solving thread, so its CPU time counts.
-- **Threaded (`numThreads > 1`):** averages the CPU time and solver waits of the calling thread and its workers. Because the total is averaged across solver threads, adding workers does not split the time budget among threads; on an idle machine this stays close to wall-clock time, and on a busy one the solve can take longer.
+- **Serial (`nbThreads = 1`):** measures CPU time on the OS thread calling `solve_cvrp()` or `solve_cvrp_dist_mtx()`, which runs the solver. Because the solve releases the GIL, other Python threads keep running without consuming its budget, and concurrent solves in one process each get their own budget. A `log_callback` runs synchronously on the solving thread, so its CPU time counts.
+- **Threaded (`nbThreads > 1`):** averages the CPU time and solver waits of the calling thread and its workers. Because the total is averaged across solver threads, adding workers does not split the time budget among threads; on an idle machine this stays close to wall-clock time, and on a busy one the solve can take longer.
 
 ## Legacy API (PyHygese compatibility)
 
