@@ -1,7 +1,15 @@
-# Unreleased
+# v0.4.1
 
-- The Python worker-thread parameter is now `nbThreads`. Update calls that pass `numThreads`.
-- Updated HGS-CVRP to `94c119d`, which fixes pruning for orientation-aware SWAP* and renames the C++ thread parameter to `nbThreads`.
+[Commit history since v0.4.0](https://github.com/mdealencar/HybGenSea/compare/v0.4.0...v0.4.1)
+
+## Important Changes
+
+- **Breaking change:** Replace `numThreads` with `nbThreads` in Python solver calls and `AlgorithmParameters` to match HGS-CVRP. The default is still `1` (serial).
+- Fixed a pruning bug in orientation-aware SWAP* that could skip improving swaps when reversing a route reduced the reinsertion cost. Solutions for open CVRPs with free return legs may differ from v0.4.0 at the same seed.
+
+## Packaging & Maintenance
+
+- Updated the pinned HGS-CVRP commit to `94c119d`.
 
 # v0.4.0
 
