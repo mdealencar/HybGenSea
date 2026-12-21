@@ -10,6 +10,7 @@
 ## Packaging & Maintenance
 
 - Updated the pinned HGS-CVRP commit to `94c119d`.
+- Fixed a flaky wheel test that failed when the time limit expired after a restart with an empty final feasible population.
 
 # v0.4.0
 

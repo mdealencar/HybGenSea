@@ -56,7 +56,9 @@ def test_pool_spans_restarts(n_threads):
     assert_valid_pool(result, demands)
     pool, population = result.feasible_pool, result.feasible_population
     assert pool is not None and population is not None
-    assert pool[0].cost <= min(member.cost for member in population) + 1e-5
+    # Time can expire after a restart before any new feasible solution is found.
+    for member in population:
+        assert pool[0].cost <= member.cost + 1e-5
 
 
 def test_pool_round_trips_as_initial_solutions():
